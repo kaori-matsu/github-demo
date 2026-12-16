@@ -54,10 +54,44 @@ button {
   background: #c9cdd4;
 }
 
+/* 見出し：左にリスト名と枚数、右に［期日順］ */
 .list-header {
-  margin: 4px 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding: 0 0 0 4px;
+}
+
+.list-name {
+  margin: 0;
   font-size: 14px;
   font-weight: bold;
+}
+
+.btn-sort {
+  padding: 2px 8px;
+  background: transparent;
+  border: 1px solid #b9bec7;
+  border-radius: 4px;
+  color: #555;
+  font-size: 12px;
+}
+
+.btn-sort:hover {
+  background: #d5d8de;
+  color: #222;
+}
+
+/* ドラッグ中に、カードが入る位置を示す線。
+   上下のマイナスの余白で、線を出してもほかのカードが動かないようにする
+   （高さ 3px ＋ カードの間隔 8px ＝ 11px を打ち消す） */
+.drop-indicator {
+  height: 3px;
+  margin: -5.5px 0;
+  background: #2f6fde;
+  border-radius: 2px;
+  pointer-events: none;
 }
 
 .list-cards {

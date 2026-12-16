@@ -115,13 +115,21 @@ function renderList(list) {
   const section = el('section', 'list');
   const listCards = cards.filter((card) => card.listId === list.id);
 
-  // D-2 リスト名、D-3 カード枚数
-  section.appendChild(el('h2', 'list-header', `${list.name} (${listCards.length})`));
+  // D-2 リスト名、D-3 カード枚数、［期日順］ボタン
+  const header = el('div', 'list-header');
+  header.appendChild(el('h2', 'list-name', `${list.name} (${listCards.length})`));
+  const sortButton = el('button', 'btn-sort', '期日順');
+  sortButton.title = '期日の近い順に並べ替える（期日なしは最後）';
+  sortButton.addEventListener('click', () => sortByDue(list.id));
+  header.appendChild(sortButton);
+  section.appendChild(header);
 
   const body = el('div', 'list-cards');
   for (const card of listCards) {
     const isEditing = openForm && openForm.type === 'edit' && openForm.cardId === card.id;
-    body.appendChild(isEditing ? renderForm() : renderCard(card));
+    const node = isEditing ? renderForm() : renderCard(card);
+    node.dataset.cardId = card.id; // 並べ替えのときに、どのカードの前に入れるかを調べるため
+    body.appendChild(node);
   }
   section.appendChild(body);
 
@@ -266,40 +274,94 @@ function deleteCard(card) {
   render(true);
 }
 
+// ［期日順］：そのリストのカードを、期日の近い順に1回だけ並べ替える。
+// 期日なしは最後。期日が同じなら今の順番のまま。
+function sortByDue(listId) {
+  const inList = cards.filter((c) => c.listId === listId);
+  const sorted = [...inList].sort((a, b) => {
+    if (a.due === b.due) return 0;
+    if (a.due === '') return 1;
+    if (b.due === '') return -1;
+    return a.due < b.due ? -1 : 1;
+  });
+  // ほかのリストのカードはそのままにして、このリストの分だけ並べ替えた順に入れ直す
+  let i = 0;
+  cards = cards.map((c) => (c.listId === listId ? sorted[i++] : c));
+  render(true);
+}
+
 // ===== ドラッグ＆ドロップ =====
 
+// 入る位置を示す線（1本だけ作って使い回す）
+const dropIndicator = el('div', 'drop-indicator');
+// 離したときに入る場所：{ listId, beforeId }（beforeId が null ならリストの一番下）
+let dropTarget = null;
+
 function setUpDropTarget(section, listId) {
-  // E-11：ドラッグ中に別のリストの上に来たら、置けることを示す
+  // E-11：ドラッグ中にリストの上に来たら、色を変えて、入る位置に線を出す
   section.addEventListener('dragover', (event) => {
-    const card = cards.find((c) => c.id === draggingId);
-    if (!card || card.listId === listId) return; // 同じリストには置けない（E-13）
+    if (!draggingId) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     section.classList.add('drag-over');
+    showDropPosition(section, listId, event.clientY);
   });
 
   section.addEventListener('dragleave', (event) => {
     if (!section.contains(event.relatedTarget)) {
       section.classList.remove('drag-over');
+      dropIndicator.remove();
+      dropTarget = null;
     }
   });
 
-  // E-12：別のリストでドロップしたら、そのリストの一番下へ移す
+  // E-12：離した位置にカードを入れる（同じリスト内の入れ替えも、別のリストへの移動も同じ）
   section.addEventListener('drop', (event) => {
     event.preventDefault();
     const card = cards.find((c) => c.id === draggingId);
-    draggingId = null;
-    if (!card || card.listId === listId) return;
+    const target = dropTarget;
+    endDrag();
+    if (!card || !target || target.beforeId === card.id) return;
+
     cards = cards.filter((c) => c.id !== card.id);
-    card.listId = listId;
-    cards.push(card);
+    card.listId = target.listId;
+    if (target.beforeId === null) {
+      cards.push(card); // リストの一番下
+    } else {
+      const index = cards.findIndex((c) => c.id === target.beforeId);
+      cards.splice(index, 0, card); // そのカードの前
+    }
     render(true);
   });
+}
+
+// マウスの高さから、どのカードの前に入るかを決めて、そこに線を出す
+function showDropPosition(section, listId, mouseY) {
+  const body = section.querySelector('.list-cards');
+  const items = [...body.querySelectorAll(':scope > [data-card-id]')]
+    .filter((node) => node.dataset.cardId !== draggingId);
+
+  // マウスがカードの上半分にあれば、そのカードの前に入る
+  let before = null;
+  for (const node of items) {
+    const rect = node.getBoundingClientRect();
+    if (mouseY < rect.top + rect.height / 2) {
+      before = node;
+      break;
+    }
+  }
+
+  dropTarget = { listId, beforeId: before ? before.dataset.cardId : null };
+  // 一番下のときは、追加欄が開いていればその前に線を出す
+  const addForm = body.querySelector(':scope > .card-form:not([data-card-id])');
+  body.insertBefore(dropIndicator, before || addForm);
 }
 
 // E-13：リストの外で離したときは、何もせず元に戻す
 function endDrag() {
   draggingId = null;
+  dropTarget = null;
+  dropIndicator.remove();
   document.querySelectorAll('.dragging').forEach((node) => node.classList.remove('dragging'));
   document.querySelectorAll('.drag-over').forEach((node) => node.classList.remove('drag-over'));
 }
