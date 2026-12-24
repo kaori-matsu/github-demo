@@ -3,12 +3,14 @@ package com.example.taskmanagement.card;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -20,7 +22,7 @@ import jakarta.validation.constraints.Size;
 /**
  * カードの API。
  *
- * GET  /api/cards ：全カードを返す
+ * GET  /api/cards ：カードを返す（status・keyword で絞り込める）
  * POST /api/cards ：カードを1枚追加する
  */
 @RestController
@@ -63,9 +65,25 @@ public class CardController {
         }
     }
 
+    /** 並び順：リスト（status）→ リストの中の順番（position）→ 番号（id）。 */
+    private static final Sort LIST_ORDER = Sort.by("status", "position", "id");
+
+    /**
+     * カードを検索する。条件はどちらも省略でき、両方指定すると AND（両方に合うもの）になる。
+     *
+     * 例：/api/cards                          全件
+     *     /api/cards?status=TODO              未着手のカードだけ
+     *     /api/cards?keyword=買い物            タイトルに「買い物」を含むカード
+     *     /api/cards?status=DONE&keyword=spring 両方に合うカード
+     */
+    // @RequestParam：URL の ?status=... や &keyword=... の値を受け取る。
+    //   required = false なので、付けなくてもよい（そのときは null が入る）。
+    //   status に TODO / IN_PROGRESS / DONE 以外が来たら、Spring が自動で 400 を返す。
     @GetMapping
-    public List<CardResponse> list() {
-        return cardRepository.findAllByOrderByStatusAscPositionAsc().stream()
+    public List<CardResponse> list(
+            @RequestParam(required = false) CardStatus status,
+            @RequestParam(required = false) String keyword) {
+        return cardRepository.findAll(CardSpecifications.search(status, keyword), LIST_ORDER).stream()
                 .map(CardResponse::from)
                 .toList();
     }
