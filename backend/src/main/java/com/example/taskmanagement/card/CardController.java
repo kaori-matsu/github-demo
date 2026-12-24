@@ -3,9 +3,7 @@ package com.example.taskmanagement.card;
 import java.time.LocalDate;
 import java.util.List;
 
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,16 +22,20 @@ import jakarta.validation.constraints.Size;
  *
  * GET  /api/cards ：カードを返す（status・keyword で絞り込める）
  * POST /api/cards ：カードを1枚追加する
+ *
+ * このクラスは「受付」の役。リクエストを受け取って入力をチェックし、
+ * 処理は CardService に任せ、結果を返す JSON の形に詰め直すだけにする。
+ * （データベースを直接さわらない）
  */
 @RestController
 @RequestMapping("/api/cards")
 public class CardController {
 
-    private final CardRepository cardRepository;
+    private final CardService cardService;
 
-    // コンストラクターの引数に書くと、Spring が CardRepository を用意して渡してくれる（依存性の注入）。
-    public CardController(CardRepository cardRepository) {
-        this.cardRepository = cardRepository;
+    // コンストラクターの引数に書くと、Spring が CardService を用意して渡してくれる（依存性の注入）。
+    public CardController(CardService cardService) {
+        this.cardService = cardService;
     }
 
     /**
@@ -65,9 +67,6 @@ public class CardController {
         }
     }
 
-    /** 並び順：リスト（status）→ リストの中の順番（position）→ 番号（id）。 */
-    private static final Sort LIST_ORDER = Sort.by("status", "position", "id");
-
     /**
      * カードを検索する。条件はどちらも省略でき、両方指定すると AND（両方に合うもの）になる。
      *
@@ -83,21 +82,18 @@ public class CardController {
     public List<CardResponse> list(
             @RequestParam(required = false) CardStatus status,
             @RequestParam(required = false) String keyword) {
-        return cardRepository.findAll(CardSpecifications.search(status, keyword), LIST_ORDER).stream()
+        return cardService.search(status, keyword).stream()
                 .map(CardResponse::from)
                 .toList();
     }
 
     // @ResponseStatus(CREATED)：成功したときに 200 ではなく 201（作成した）を返す。
-    // @Transactional：枚数を数える処理と保存する処理を、ひとまとまりで行う。
     // @RequestBody：送られてきた JSON を CreateCardRequest に変換して受け取る。
+    //   順番の決め方などの決まりごとは CardService.create に書いてある。
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Transactional
     public CardResponse create(@Valid @RequestBody CreateCardRequest request) {
-        // 新しいカードはリストの一番下に入れる。順番は 0 からなので「今の枚数」が一番下の番号になる。
-        int position = (int) cardRepository.countByStatus(request.status());
-        Card card = new Card(request.title().strip(), request.dueDate(), request.status(), position);
-        return CardResponse.from(cardRepository.save(card));
+        Card card = cardService.create(request.title(), request.dueDate(), request.status());
+        return CardResponse.from(card);
     }
 }
