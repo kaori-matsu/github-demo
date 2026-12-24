@@ -1,0 +1,36 @@
+# 開発用のデータベース（PostgreSQL）を Docker で動かすための設定。
+#
+# 使い方（github-demo フォルダで実行する）：
+#   起動：docker compose up -d
+#   状態：docker compose ps
+#   停止：docker compose down        （データは残る）
+#   全部消す：docker compose down -v  （データも消える）
+services:
+  # サービス名。ほかのコマンドからはこの名前で呼ぶ（例：docker compose exec db psql ...）
+  db:
+    # 使う PostgreSQL の版
+    image: postgres:18
+    # PC を再起動したあと、Docker Desktop が起動したら自動でまた動かす
+    restart: unless-stopped
+    environment:
+      # 最初の起動時に作られるデータベース名・ユーザー名・パスワード（開発用の値）。
+      # backend/src/main/resources/application.properties の値と合わせる。
+      POSTGRES_DB: taskmanagement
+      POSTGRES_USER: taskmanagement
+      POSTGRES_PASSWORD: taskmanagement
+    ports:
+      # 「PC のポート:コンテナのポート」。PC の localhost:5432 で PostgreSQL につながる
+      - "5432:5432"
+    volumes:
+      # データを名前付きボリュームに保存する。コンテナを消してもデータは残る。
+      # （PostgreSQL 18 からは /var/lib/postgresql に置く）
+      - db-data:/var/lib/postgresql
+    # 接続を受け付けられる状態かを定期的に確かめる。docker compose ps で healthy と表示される
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskmanagement -d taskmanagement"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
